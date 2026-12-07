@@ -19,7 +19,7 @@ const rule: Rule = {
       url: 'https://unocss.dev/integrations/eslint#rules',
     },
     messages: {
-      'invalid-order': 'UnoCSS utilities are not ordered',
+      'invalid-order': 'UnoCSS utilities are not ordered. Run with `--fix` to auto sort',
     },
     schema: [
       {
@@ -47,6 +47,10 @@ const rule: Rule = {
   createOnce(context) {
     let lowerFunctions: Set<string>
     let unoVariablesRegexes: RegExp[]
+
+    function isUnoFunction(name: string) {
+      return lowerFunctions.has(name.toLowerCase())
+    }
 
     function isUnoVariable(name: string) {
       return unoVariablesRegexes.some((reg) => reg.test(name))
@@ -162,6 +166,90 @@ const rule: Rule = {
       })
     }
 
+    function checkFunctionReturn(fn: ESTree.ArrowFunctionExpression | ESTree.Function): void {
+      if (!fn.body) {
+        return
+      }
+      if (fn.body.type !== 'BlockStatement') {
+        checkClassValue(fn.body)
+        return
+      }
+
+      for (const statement of fn.body.body) {
+        if (statement.type === 'ReturnStatement' && statement.argument) {
+          checkClassValue(statement.argument)
+        }
+      }
+    }
+
+    function checkClassValue(node: ESTree.Node, checkObjectKeys = false): void {
+      if (node.type === 'TSAsExpression' || node.type === 'TSSatisfiesExpression') {
+        checkClassValue(node.expression, checkObjectKeys)
+        return
+      }
+
+      if (isPossibleLiteral(node)) {
+        checkPossibleLiteral(node)
+        return
+      }
+
+      if (node.type === 'ObjectExpression') {
+        handleObjectExpression(node, checkObjectKeys)
+        return
+      }
+
+      if (node.type === 'ArrowFunctionExpression' || node.type === 'FunctionExpression') {
+        checkFunctionReturn(node)
+      }
+    }
+
+    function handleObjectExpression(node: ESTree.ObjectExpression, checkKeys = false): void {
+      node.properties.forEach((p) => {
+        if (p.type !== 'Property') {
+          return
+        }
+
+        checkClassValue(p.value, checkKeys)
+      })
+
+      if (checkKeys) {
+        const keys = node.properties.filter((p) => p.type === 'Property').map((p) => p.key)
+        checkPossibleLiteral(...keys)
+      }
+    }
+
+    function visitCallArguments(node: ESTree.CallExpression, checkObjectKeys = false) {
+      node.arguments.forEach((arg) => {
+        if (arg.type === 'SpreadElement') {
+          return
+        }
+
+        if (isPossibleLiteral(arg)) {
+          return checkPossibleLiteral(arg)
+        }
+
+        if (arg.type === 'ConditionalExpression') {
+          return checkPossibleLiteral(arg.consequent, arg.alternate)
+        }
+
+        if (arg.type === 'LogicalExpression') {
+          return checkPossibleLiteral(arg.left, arg.right)
+        }
+
+        if (arg.type === 'ObjectExpression') {
+          return handleObjectExpression(arg, checkObjectKeys)
+        }
+
+        if (arg.type === 'ArrayExpression') {
+          return arg.elements.forEach((element) => {
+            if (element && isPossibleLiteral(element)) {
+              return checkPossibleLiteral(element)
+            }
+          })
+        }
+      })
+    }
+
     return {
       before() {
         const [opts = {}] = (context.options || []) as [
@@ -190,57 +278,11 @@ const rule: Rule = {
       },
 
       CallExpression(node) {
-        if (
-          node.callee.type !== 'Identifier' ||
-          !lowerFunctions.has(node.callee.name.toLowerCase())
-        ) {
+        if (node.callee.type !== 'Identifier' || !isUnoFunction(node.callee.name)) {
           return
         }
 
-        node.arguments.forEach((arg) => {
-          if (isPossibleLiteral(arg)) {
-            return checkPossibleLiteral(arg)
-          }
-
-          if (arg.type === 'ConditionalExpression') {
-            return checkPossibleLiteral(arg.consequent, arg.alternate)
-          }
-
-          if (arg.type === 'LogicalExpression') {
-            return checkPossibleLiteral(arg.left, arg.right)
-          }
-
-          function handleObjectExpression(node: ESTree.ObjectExpression) {
-            node.properties.forEach((p) => {
-              if (p.type !== 'Property') {
-                return
-              }
-
-              if (isPossibleLiteral(p.value)) {
-                return checkPossibleLiteral(p.value)
-              }
-
-              if (p.value.type === 'ObjectExpression') {
-                return handleObjectExpression(p.value)
-              }
-            })
-
-            const keys = node.properties.filter((p) => p.type === 'Property').map((p) => p.key)
-            return checkPossibleLiteral(...keys)
-          }
-
-          if (arg.type === 'ObjectExpression') {
-            return handleObjectExpression(arg)
-          }
-
-          if (arg.type === 'ArrayExpression') {
-            return arg.elements.forEach((element) => {
-              if (element && isPossibleLiteral(element)) {
-                return checkPossibleLiteral(element)
-              }
-            })
-          }
-        })
+        visitCallArguments(node, true)
       },
 
       VariableDeclarator(node) {
@@ -249,28 +291,21 @@ const rule: Rule = {
         }
 
         const init = unwrapTsExpression(node.init)
-        if (isPossibleLiteral(init)) {
-          return checkPossibleLiteral(init)
+
+        if (
+          isPossibleLiteral(init) ||
+          init.type === 'ObjectExpression' ||
+          init.type === 'ArrowFunctionExpression' ||
+          init.type === 'FunctionExpression'
+        ) {
+          return checkClassValue(init)
         }
 
-        function handleObjectExpression(node: ESTree.ObjectExpression) {
-          node.properties.forEach((p) => {
-            if (p.type !== 'Property') {
-              return
-            }
-
-            if (isPossibleLiteral(p.value)) {
-              return checkPossibleLiteral(p.value)
-            }
-
-            if (p.value.type === 'ObjectExpression') {
-              return handleObjectExpression(p.value)
-            }
-          })
-        }
-
-        if (init.type === 'ObjectExpression') {
-          return handleObjectExpression(init)
+        if (init.type === 'CallExpression') {
+          if (init.callee.type === 'Identifier' && isUnoFunction(init.callee.name)) {
+            return
+          }
+          return visitCallArguments(init)
         }
       },
     }

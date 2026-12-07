@@ -69,11 +69,20 @@ tester.run('order-jsx', rule, {
 })
 
 tester.run('order-options-default', rule, {
-  valid: [`clsx('m1 mx1 mr-1')`, `const cls = 'm1 mx1 mr-1'`],
+  valid: [`clsx('m1 mx1 mr-1')`, `clsx(...classes, 'm1 mx1 mr-1')`, `const cls = 'm1 mx1 mr-1'`],
   invalid: [
     {
       code: `clsx('mx1 m1 mr-1')`,
       output: `clsx('m1 mx1 mr-1')`,
+      errors: [
+        {
+          messageId: 'invalid-order',
+        },
+      ],
+    },
+    {
+      code: `clsx(...classes, 'mx1 m1 mr-1')`,
+      output: `clsx(...classes, 'm1 mx1 mr-1')`,
       errors: [
         {
           messageId: 'invalid-order',
@@ -123,6 +132,19 @@ tester.run('order-unoVariables-typescript', rule, {
     `const clsButton = 'ml-1 mr-1' satisfies string`,
     `const buttonClassNames = { default: 'pl1 pr1' } satisfies object`,
     `const notSorted = 'mr-1 ml-1' satisfies string`,
+    `const themeSelect = defuFn({ slots: { base: () => 'mr-1 ml-1' } }, {})`,
+    {
+      code: `const themeSelect = defuFn({ slots: { base: () => 'ml-1 mr-1' } }, {})`,
+      options: [{ unoVariables: ['^theme'] }],
+    },
+    {
+      code: `const themeSelect = { slots: { base: defu('ml-1 mr-1', {}) } }`,
+      options: [{ unoVariables: ['^theme'], unoFunctions: ['defu'] }],
+    },
+    {
+      code: `const themeSelect = { slots: { base: defu('mr-1 ml-1', {}) } }`,
+      options: [{ unoVariables: ['^theme'] }],
+    },
   ],
   invalid: [
     ...['as const', 'satisfies string', 'as const satisfies string'].map((wrapper) => ({
@@ -151,6 +173,40 @@ tester.run('order-unoVariables-typescript', rule, {
       code: `const themeDashboard = { slots: { root: 'mr-1 ml-1' } } satisfies object`,
       output: `const themeDashboard = { slots: { root: 'ml-1 mr-1' } } satisfies object`,
       options: [{ unoVariables: ['^theme'] }],
+      errors: [{ messageId: 'invalid-order' }],
+    },
+    {
+      code: `const clsButton = () => 'mr-1 ml-1'`,
+      output: `const clsButton = () => 'ml-1 mr-1'`,
+      errors: [{ messageId: 'invalid-order' }],
+    },
+    {
+      code: `const clsButton = function () { return 'mr-1 ml-1' as const }`,
+      output: `const clsButton = function () { return 'ml-1 mr-1' as const }`,
+      errors: [{ messageId: 'invalid-order' }],
+    },
+    {
+      code: `const themeSelect = defuFn({ slots: { base: () => 'mr-1 ml-1' } }, {})`,
+      output: `const themeSelect = defuFn({ slots: { base: () => 'ml-1 mr-1' } }, {})`,
+      options: [{ unoVariables: ['^theme'] }],
+      errors: [{ messageId: 'invalid-order' }],
+    },
+    {
+      code: `const themeSelect = { slots: { base: defu('mr-1 ml-1', {}) } }`,
+      output: `const themeSelect = { slots: { base: defu('ml-1 mr-1', {}) } }`,
+      options: [{ unoVariables: ['^theme'], unoFunctions: ['defu'] }],
+      errors: [{ messageId: 'invalid-order' }],
+    },
+    {
+      code: `const themeSelect = defu({ slots: { base: () => 'mr-1 ml-1' } }, {})`,
+      output: `const themeSelect = defu({ slots: { base: () => 'ml-1 mr-1' } }, {})`,
+      options: [{ unoVariables: ['^theme'], unoFunctions: ['defu'] }],
+      errors: [{ messageId: 'invalid-order' }],
+    },
+    {
+      code: `const themeTable = defu({ slots: { root: 'mr-1 ml-1' } }, {})`,
+      output: `const themeTable = defu({ slots: { root: 'ml-1 mr-1' } }, {})`,
+      options: [{ unoVariables: ['^theme'], unoFunctions: ['defu'] }],
       errors: [{ messageId: 'invalid-order' }],
     },
   ],
