@@ -11,7 +11,7 @@ export default defineConfig([
       index: 'src/index.ts',
     },
     format: 'esm',
-    dts: true,
+    dts: { generator: 'tsrs' },
     exports: {
       customExports(exports) {
         const dir = './node_modules/@unocss/reset'
@@ -34,7 +34,7 @@ export default defineConfig([
       vite: 'src/vite.ts',
     },
     format: 'esm',
-    dts: true,
+    dts: { generator: 'tsrs' },
     exports: true,
     deps: {
       neverBundle: ['chokidar', '@jridgewell/remapping'],
@@ -47,7 +47,7 @@ export default defineConfig([
       'oxlint-plugin': 'src/oxlint-plugin/index.ts',
     },
     format: 'esm',
-    dts: true,
+    dts: { generator: 'tsrs' },
     define: {
       'process.env.NODE_ENV': JSON.stringify('production'),
     },

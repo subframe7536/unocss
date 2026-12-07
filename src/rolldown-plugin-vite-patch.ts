@@ -1,7 +1,7 @@
 import type { Plugin } from 'vite'
 
 /**
- * Patch the published @unocss/vite@66.10.5 entry while bundling it.
+ * Patch the published @unocss/vite@66.14.0 entry while bundling it.
  * Required replacements fail loudly when upstream code changes.
  */
 export const patchVitePlugin: Plugin = {
@@ -37,7 +37,7 @@ export const patchVitePlugin: Plugin = {
       )
       replace(
         'vue-scoped mode',
-        /else if \(mode === "vue-scoped"\) plugins\.push\(VueScopedPlugin\(ctx\)\);/g,
+        /else if \(mode === "vue-scoped"\) plugins\.push\(VueScopedPlugin\(ctx\), \.\.\.GlobalModeBuildPlugin\(ctx\)\);/g,
         'else if (mode === "vue-scoped") throw new Error("[@subf/unocss] vue-scoped mode removed");',
       )
       replace(
@@ -87,13 +87,6 @@ export const patchVitePlugin: Plugin = {
         'setupContentExtractor(ctx, viteConfig.mode !== "test" && viteConfig.command === "serve", viteWatcher)',
       )
 
-      // Temporary upstream fixes; remove once UnoCSS composes maps against the original input.
-      replace(
-        'source-map composition order',
-        /map: remapping\(maps,/g,
-        'map: remapping(maps.reverse(),',
-      )
-      replace('original source-map content', /ctx\.content = code;/g, 'ctx.content = original;')
       replace(
         'native ignore filter',
         /transform\(code, id\) \{\s*return applyTransformers\(ctx, code, id, order\);\s*\},/g,
