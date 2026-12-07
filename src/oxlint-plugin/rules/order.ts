@@ -19,7 +19,7 @@ const rule: Rule = {
       url: 'https://unocss.dev/integrations/eslint#rules',
     },
     messages: {
-      'invalid-order': 'UnoCSS utilities are not ordered',
+      'invalid-order': 'UnoCSS utilities are not ordered. Run with `--fix` to auto sort',
     },
     schema: [
       {
